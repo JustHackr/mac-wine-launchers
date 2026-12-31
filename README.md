@@ -24,7 +24,6 @@ Running Windows games on macOS through **BridgePlay**, **CrossOver**, or **NotPr
 | :--- | :--- | :--- |
 | **`windows-compat`** | Reusable baseplate that inspects any `.exe` or folder, recommends `d3dmetal` vs `dxmt`, detects `.NET` / Electron (`--no-sandbox`), creates an isolated prefix, and writes a double-click `.command` launcher. | [`peinfo.py`](windows-compat/lib/peinfo.py), [`find_app.py`](windows-compat/lib/find_app.py), [`new_app.py`](windows-compat/lib/new_app.py), [`launch.sh`](windows-compat/lib/launch.sh) |
 | **`steam-achievement-manager`** | Runs [`gibbed/SteamAchievementManager`](https://github.com/gibbed/SteamAchievementManager) against native **macOS Steam** through BridgePlay's WineCX + Steam bridge DLLs (`steamclient*.dll`, `lsteamclient.dll`, Wine registry `InstallPath`). | [`Steam Achievement Manager.command`](steam-achievement-manager/Steam%20Achievement%20Manager.command), [`app-bundle/`](steam-achievement-manager/app-bundle/Contents/MacOS/launcher) |
-| **`funfile`** | Portable `.app` bundle Wine wrapper supporting bundled or external `.exe`s, WineCX/CrossOver/Homebrew Wine fallback discovery, first-run `wineboot --init`, and GUI error alerts via AppleScript. | [`launcher.sh`](funfile/launcher.sh), [`Info.plist`](funfile/Info.plist) |
 
 ---
 
