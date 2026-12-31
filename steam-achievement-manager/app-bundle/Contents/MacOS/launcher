@@ -1,0 +1,79 @@
+#!/bin/bash
+# Main process of the app bundle. Wine has to be started from inside this
+# bundle or macOS refuses to open its window.
+set -u
+export PATH="/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:$PATH"
+
+DIR="$(cd "$(dirname "$0")" && pwd)"
+APP_DIR="$(cd "$DIR/../../.." && pwd)"
+
+CX="$HOME/Library/Application Support/bridgeplay/runners/crossover-winecx-11.17/CrossOver"
+WINE="$DIR/wine"
+BRIDGE="$HOME/Library/Application Support/bridgeplay/bridge"
+STEAM_MAC="$HOME/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"
+PREFIX="$APP_DIR/prefix"
+SAM="$APP_DIR/app"
+LOG="$APP_DIR/sam-launch.log"
+STEAM_WIN="$PREFIX/drive_c/Program Files (x86)/Steam"
+
+say_fail() {
+  osascript -e "display alert \"Steam Achievement Manager\" message \"$1\"" >/dev/null 2>&1 || true
+  echo "$1" >> "$LOG"
+  exit 1
+}
+
+if [ ! -x "$WINE" ]; then
+  say_fail "The Wine loader in this app is missing."
+fi
+if [ ! -f "$SAM/SAM.Picker.exe" ]; then
+  say_fail "SAM.Picker.exe is missing from the app folder."
+fi
+if ! pgrep -x steam_osx >/dev/null 2>&1; then
+  say_fail "Steam is not running. Open Steam, sign in, then run this again."
+fi
+
+export WINEPREFIX="$PREFIX"
+export WINEDEBUG="${WINEDEBUG:-err+all,fixme-all}"
+export STEAM_COMPAT_CLIENT_INSTALL_PATH="$STEAM_MAC"
+export STEAM_COMPAT_DATA_PATH="$APP_DIR"
+export STEAM_COMPAT_PROTON=1
+unset SteamAppId SteamGameId
+
+{
+  echo
+  echo "=== $(date '+%Y-%m-%d %H:%M:%S') app ==="
+} >> "$LOG"
+
+if [ ! -f "$PREFIX/system.reg" ]; then
+  if ! "$CX/bin/wine" wineboot --init >> "$LOG" 2>&1; then
+    say_fail "Wine could not create its prefix. See sam-launch.log."
+  fi
+fi
+
+mkdir -p "$STEAM_WIN" "$PREFIX/drive_c/windows/syswow64" "$PREFIX/drive_c/windows/system32"
+for f in steamclient.dll steamclient64.dll tier0_s.dll tier0_s64.dll vstdlib_s.dll vstdlib_s64.dll lsteamclient.dll lsteamclient.so steam.exe; do
+  cp -f "$BRIDGE/$f" "$STEAM_WIN/$f"
+done
+cp -f "$BRIDGE/i386-windows/lsteamclient.dll" "$PREFIX/drive_c/windows/syswow64/lsteamclient.dll"
+cp -f "$BRIDGE/x86_64-windows/lsteamclient.dll" "$PREFIX/drive_c/windows/system32/lsteamclient.dll"
+
+# Written straight into the prefix registry. "wine reg" opens a window and
+# hangs when it is not the app itself.
+python3 - "$PREFIX/system.reg" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8", errors="surrogateescape").read()
+needle = '"InstallPath"="C:\\\\Program Files (x86)\\\\Steam"'
+for key in (r"[Software\\Valve\\Steam]", r"[Software\\Wow6432Node\\Valve\\Steam]"):
+    if key in text and needle not in text.split(key, 1)[1].split("\n[", 1)[0]:
+        text = text.replace(key, key + "\n" + needle, 1)
+    elif key not in text:
+        text += f"\n{key} 1\n{needle}\n"
+open(path, "w", encoding="utf-8", errors="surrogateescape").write(text)
+PY
+
+export WINEDLLOVERRIDES="steamclient=n;steamclient64=n;lsteamclient=b"
+export WINEDLLPATH="$STEAM_WIN:$CX/lib/wine/x86_64-windows:$CX/lib/wine/x86_64-unix:$CX/lib/wine/i386-windows"
+
+cd "$SAM" || say_fail "Could not open the app folder."
+exec "$WINE" "$SAM/SAM.Picker.exe" >> "$LOG" 2>&1
